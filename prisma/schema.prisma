@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Customer {
+  id              String   @id @default(cuid())
+  companyName     String
+  contactPerson   String?
+  email           String?
+  phone           String?
+  country         String
+  address         String?
+  shippingAddress String?
+  paymentTerms    String?
+  incotermPref    String?
+  notes           String?
+  currency        String   @default("USD")
+  status          String   @default("ACTIVE")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  enquiries          Enquiry[]
+  quotations         Quotation[]
+  commercialInvoices CommercialInvoice[]
+  customerPricing    CustomerPricing[]
+}
+
+model Product {
+  id              String   @id @default(cuid())
+  productCode     String   @unique
+  designNumber    String?
+  productName     String
+  finish          String?
+  thickness       String?
+  size            String?
+  hsCode          String?
+  sheetDimensions String?
+  sqmPerSheet     Float?
+  weightPerSheet  Float?
+  category        String?
+  status          String   @default("ACTIVE")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  enquiryItems        EnquiryItem[]
+  quotationItems      QuotationItem[]
+  workOrderItems      WorkOrderItem[]
+  dispatchItems       DispatchItem[]
+  invoiceItems        CommercialInvoiceItem[]
+  customerPricing     CustomerPricing[]
+  advLicenseProducts  AdvanceLicenseProduct[]
+}
+
+model CustomerPricing {
+  id         String   @id @default(cuid())
+  customerId String
+  productId  String
+  price      Float
+  currency   String   @default("USD")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  history  CustomerPricingHistory[]
+
+  @@unique([customerId, productId])
+}
+
+model CustomerPricingHistory {
+  id         String   @id @default(cuid())
+  pricingId  String
+  oldPrice   Float?
+  newPrice   Float
+  currency   String   @default("USD")
+  changedBy  String?
+  createdAt  DateTime @default(now())
+
+  pricing CustomerPricing @relation(fields: [pricingId], references: [id], onDelete: Cascade)
+}
+
+model Enquiry {
+  id         String   @id @default(cuid())
+  enquiryNo  String   @unique
+  customerId String
+  notes      String?
+  status     String   @default("DRAFT")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer   Customer      @relation(fields: [customerId], references: [id])
+  items      EnquiryItem[]
+  quotations Quotation[]
+}
+
+model EnquiryItem {
+  id        String  @id @default(cuid())
+  enquiryId String
+  productId String
+  quantity  Float
+  unit      String  @default("SHEETS")
+  notes     String?
+
+  enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model Quotation {
+  id              String    @id @default(cuid())
+  quotationNo     String    @unique
+  version         Int       @default(1)
+  type            String    @default("QUOTATION")
+  customerId      String
+  enquiryId       String?
+  validityDate    DateTime?
+  paymentTerms    String?
+  incoterms       String?
+  portOfLoading   String?
+  portOfDischarge String?
+  currency        String    @default("USD")
+  freightAmount   Float     @default(0)
+  insuranceAmount Float     @default(0)
+  notes           String?
+  status          String    @default("DRAFT")
+  isImmutable     Boolean   @default(false)
+  pdfPath         String?
+  parentId        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  customer           Customer           @relation(fields: [customerId], references: [id])
+  enquiry            Enquiry?           @relation(fields: [enquiryId], references: [id])
+  items              QuotationItem[]
+  purchaseOrder      PurchaseOrder?
+  workOrder          WorkOrder?
+  dispatches         Dispatch[]
+  commercialInvoices CommercialInvoice[]
+}
+
+model QuotationItem {
+  id           String  @id @default(cuid())
+  quotationId  String
+  productId    String
+  quantity     Float
+  unit         String  @default("SHEETS")
+  pricePerUnit Float
+  sqmPerSheet  Float?
+  totalSqm     Float?
+  netWeight    Float?
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+}
+
+model PurchaseOrder {
+  id          String   @id @default(cuid())
+  poNumber    String
+  date        DateTime
+  quotationId String   @unique
+  filePath    String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  quotation Quotation @relation(fields: [quotationId], references: [id])
+}
+
+model WorkOrder {
+  id          String    @id @default(cuid())
+  workOrderNo String    @unique
+  quotationId String    @unique
+  deadline    DateTime?
+  notes       String?
+  status      String    @default("PENDING")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  quotation Quotation      @relation(fields: [quotationId], references: [id])
+  items     WorkOrderItem[]
+}
+
+model WorkOrderItem {
+  id           String  @id @default(cuid())
+  workOrderId  String
+  productId    String
+  quantity     Float
+  unit         String  @default("SHEETS")
+  instructions String?
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+}
+
+model Dispatch {
+  id           String   @id @default(cuid())
+  dispatchNo   String   @unique
+  quotationId  String
+  dispatchDate DateTime
+  containerNo  String?
+  sealNo       String?
+  packageCount Int?
+  grossWeight  Float?
+  netWeight    Float?
+  notes        String?
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  quotation         Quotation          @relation(fields: [quotationId], references: [id])
+  items             DispatchItem[]
+  commercialInvoice CommercialInvoice?
+}
+
+model DispatchItem {
+  id          String  @id @default(cuid())
+  dispatchId  String
+  productId   String
+  quantity    Float
+  unit        String  @default("SHEETS")
+  sqm         Float?
+  netWeight   Float?
+  grossWeight Float?
+
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+}
+
+model CommercialInvoice {
+  id              String   @id @default(cuid())
+  invoiceNo       String   @unique
+  invoiceDate     DateTime @default(now())
+  customerId      String
+  quotationId     String?
+  dispatchId      String?  @unique
+  consignee       String?
+  notifyParty     String?
+  countryOfOrigin String   @default("India")
+  portOfLoading   String?
+  portOfDischarge String?
+  vesselDetails   String?
+  paymentTerms    String?
+  currency        String   @default("USD")
+  freightAmount   Float    @default(0)
+  insuranceAmount Float    @default(0)
+  totalFOB        Float?
+  totalCIF        Float?
+  advLicenseRefs   String?
+  declarations     String?
+  buyerOrderNo     String?
+  lcIssuingBank    String?
+  lcReferenceNo    String?
+  finalDestination String?
+  placeOfReceipt   String?
+  pdfPath          String?
+  isImmutable      Boolean  @default(false)
+  bankName         String?
+  bankAcctName     String?
+  bankAcctNo       String?
+  swiftCode        String?
+  bankBranch       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer         Customer                @relation(fields: [customerId], references: [id])
+  quotation        Quotation?              @relation(fields: [quotationId], references: [id])
+  dispatch         Dispatch?               @relation(fields: [dispatchId], references: [id])
+  items            CommercialInvoiceItem[]
+  advLicenseUsages AdvanceLicenseUsage[]
+}
+
+model CommercialInvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  productId   String
+  quantity    Float
+  unit        String  @default("SHEETS")
+  sqm         Float?
+  netWeight   Float?
+  grossWeight Float?
+  pricePerSqm Float?
+  totalValue  Float?
+
+  invoice CommercialInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product           @relation(fields: [productId], references: [id])
+}
+
+model AdvanceLicense {
+  id            String   @id @default(cuid())
+  licenseNumber String   @unique
+  issueDate     DateTime
+  expiryDate    DateTime
+  notes         String?
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  products AdvanceLicenseProduct[]
+  usages   AdvanceLicenseUsage[]
+}
+
+model AdvanceLicenseProduct {
+  id              String  @id @default(cuid())
+  licenseId       String
+  productId       String
+  allowedQuantity Float
+  utilizedQty     Float   @default(0)
+  unit            String  @default("SQM")
+
+  license AdvanceLicense @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id])
+
+  @@unique([licenseId, productId])
+}
+
+model AdvanceLicenseUsage {
+  id        String   @id @default(cuid())
+  licenseId String
+  invoiceId String
+  productId String?
+  quantity  Float
+  unit      String   @default("SQM")
+  usedAt    DateTime @default(now())
+
+  license AdvanceLicense    @relation(fields: [licenseId], references: [id])
+  invoice CommercialInvoice @relation(fields: [invoiceId], references: [id])
+}
+
+model DocumentSequence {
+  id       String @id @default(cuid())
+  prefix   String
+  year     String
+  sequence Int    @default(0)
+
+  @@unique([prefix, year])
+}
